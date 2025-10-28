@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Paris Mobility Map - Véhicules disponibles</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <!-- Leaflet MarkerCluster CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #map {
+            height: 100vh;
+            width: 100%;
+        }
+
+        .controls {
+            position: absolute;
+            top: 50px;
+            left: 60px;
+            z-index: 1000;
+            background: white;
+            padding: 15px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            max-width: 320px;
+        }
+
+        .controls h1 {
+            font-size: 18px;
+            margin-bottom: 12px;
+            color: #333;
+        }
+
+        .operator-filters {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .operator-toggle {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .operator-toggle:hover {
+            background: #f5f5f5;
+        }
+
+        .operator-toggle input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .operator-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .operator-label {
+            flex: 1;
+            font-size: 14px;
+            font-weight: 500;
+            color: #333;
+        }
+
+        .operator-count {
+            font-size: 12px;
+            color: #666;
+            background: #f0f0f0;
+            padding: 2px 8px;
+            border-radius: 10px;
+        }
+
+        .stats {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #e0e0e0;
+            font-size: 13px;
+            color: #666;
+        }
+
+        .locate-btn {
+            position: absolute;
+            bottom: 100px;
+            right: 20px;
+            z-index: 1000;
+            background: white;
+            border: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+
+        .locate-btn:hover {
+            background: #f5f5f5;
+        }
+
+        .heatmap-btn {
+            position: absolute;
+            bottom: 150px;
+            right: 20px;
+            z-index: 1000;
+            background: white;
+            border: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.3s;
+        }
+
+        .heatmap-btn:hover {
+            background: #f5f5f5;
+        }
+
+        .heatmap-btn.active {
+            background: #ff5722;
+            color: white;
+            box-shadow: 0 4px 12px rgba(255, 87, 34, 0.4);
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 2000;
+            background: white;
+            padding: 20px 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            font-size: 16px;
+            color: #333;
+        }
+
+        .custom-popup {
+            min-width: 200px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        .popup-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .popup-logo {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: white;
+            font-size: 16px;
+        }
+
+        .popup-title {
+            flex: 1;
+        }
+
+        .popup-brand {
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 2px;
+        }
+
+        .popup-vehicle-type {
+            font-size: 12px;
+            color: #666;
+            text-transform: uppercase;
+        }
+
+        .popup-info {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .info-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .info-icon {
+            font-size: 16px;
+            width: 24px;
+            text-align: center;
+        }
+
+        .info-label {
+            color: #666;
+            font-weight: 500;
+        }
+
+        .info-value {
+            color: #333;
+            font-weight: 600;
+            margin-left: auto;
+        }
+
+        .battery-bar {
+            width: 100px;
+            height: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-left: auto;
+        }
+
+        .battery-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff5252, #ffc107, #4caf50);
+            transition: width 0.3s;
+        }
+
+        .leaflet-popup-content-wrapper {
+            border-radius: 12px;
+            padding: 12px;
+        }
+
+        .leaflet-popup-content {
+            margin: 0;
+        }
+
+        .debug-console {
+            position: absolute;
+            bottom: 20px;
+            left: 60px;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.85);
+            color: #0f0;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            max-width: 400px;
+            max-height: 200px;
+            overflow-y: auto;
+            display: none; /* Hidden in production */
+        }
+
+        .debug-console .log-entry {
+            margin: 2px 0;
+            word-break: break-all;
+        }
+
+        .debug-console .log-error {
+            color: #ff5252;
+        }
+
+        .debug-console .log-success {
+            color: #4caf50;
+        }
+
+        .debug-console .log-info {
+            color: #64b5f6;
+        }
+
+        /* Custom cluster styling */
+        .marker-cluster {
+            background-clip: padding-box;
+            border-radius: 50%;
+        }
+
+        .marker-cluster div {
+            width: 40px;
+            height: 40px;
+            margin-left: 5px;
+            margin-top: 5px;
+            text-align: center;
+            border-radius: 50%;
+            font-weight: 700;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .marker-cluster-small {
+            background-color: rgba(181, 226, 140, 0.6);
+        }
+        .marker-cluster-small div {
+            background-color: rgba(110, 204, 57, 0.8);
+            color: white;
+        }
+
+        .marker-cluster-medium {
+            background-color: rgba(241, 211, 87, 0.6);
+        }
+        .marker-cluster-medium div {
+            background-color: rgba(240, 194, 12, 0.8);
+            color: white;
+        }
+
+        .marker-cluster-large {
+            background-color: rgba(253, 156, 115, 0.6);
+        }
+        .marker-cluster-large div {
+            background-color: rgba(241, 128, 23, 0.8);
+            color: white;
+        }
+
+        /* Beta disclaimer banner */
+        .beta-banner {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 8px 20px;
+            text-align: center;
+            font-size: 13px;
+            z-index: 2000;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        }
+
+        .beta-banner strong {
+            font-weight: 600;
+        }
+
+        /* Error notification */
+        .error-notification {
+            position: absolute;
+            top: 60px;
+            right: 20px;
+            background: #ff5252;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(255, 82, 82, 0.3);
+            z-index: 2000;
+            font-size: 14px;
+            max-width: 300px;
+            animation: slideIn 0.3s ease-out;
+            display: none;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .error-notification.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <!-- Beta Banner -->
+    <div class="beta-banner">
+        <strong>🚧 Version Beta</strong> · Service expérimental · Les données peuvent être temporairement indisponibles
+    </div>
+
+    <!-- Error Notification -->
+    <div id="errorNotification" class="error-notification"></div>
+
+    <div id="loading" class="loading">Chargement des véhicules...</div>
+
+    <div class="controls">
+        <h1>🛴 Paris Mobility</h1>
+        <div class="operator-filters" id="operatorFilters"></div>
+        <div class="stats" id="stats">Chargement...</div>
+    </div>
+
+    <button class="locate-btn" id="locateBtn" title="Me localiser">📍</button>
+    <button class="heatmap-btn" id="heatmapBtn" title="Heatmap de densité">🔥</button>
+
+    <div class="debug-console" id="debugConsole"></div>
+
+    <div id="map"></div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <!-- Leaflet MarkerCluster JS -->
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+    <!-- Leaflet Heat JS -->
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+
+    <script>
+        // CORS proxy for APIs that block direct browser access
+        const CORS_PROXY = 'https://corsproxy.io/?';
+
+        const OPERATORS = {
+            lime: {
+                name: 'Lime',
+                gbfsUrl: 'https://data.lime.bike/api/partners/v2/gbfs/paris/gbfs.json',
+                color: '#00e676',
+                logo: 'LI',
+                enabled: true,
+                needsProxy: true,
+                type: 'free-floating'
+            },
+            dott: {
+                name: 'Dott',
+                gbfsUrl: 'https://gbfs.api.ridedott.com/public/v2/paris/gbfs.json',
+                color: '#2196f3',
+                logo: 'DO',
+                enabled: true,
+                needsProxy: false,
+                type: 'free-floating'
+            },
+            cooltra: {
+                name: 'Cooltra',
+                gbfsUrl: 'https://maas.zeus.cooltra.com/gbfs/paris/3.0/en/gbfs.json',
+                color: '#ff9800',
+                logo: 'CO',
+                enabled: true,
+                needsProxy: true,
+                type: 'free-floating'
+            },
+            velib: {
+                name: 'Vélib\'',
+                gbfsUrl: 'https://velib-metropole-opendata.smovengo.cloud/opendata/Velib_Metropole/gbfs.json',
+                color: '#7c4dff',
+                logo: 'VL',
+                enabled: true,
+                needsProxy: true,
+                type: 'station-based'
+            },
+            voi: {
+                name: 'Voi',
+                gbfsUrl: 'https://api.voiapp.io/gbfs/fr/6bb6b5dc-1cda-4da7-9216-d3023a0bc54a/v2/352/gbfs.json',
+                color: '#e91e63',
+                logo: 'VO',
+                enabled: true,
+                needsProxy: true,
+                type: 'free-floating'
+            }
+        };
+
+        let map;
+        let markers = {};
+        let vehicleData = {};
+        let vehicleTypes = {};
+        let userPosition = null;
+        let clusterGroups = {};
+        let heatLayer = null;
+        let heatmapActive = false;
+        let failedOperators = new Set();
+        let errorNotificationTimeout = null;
+
+        // Show error notification to user
+        function showErrorNotification(message, duration = 5000) {
+            const notification = document.getElementById('errorNotification');
+            notification.textContent = message;
+            notification.classList.add('show');
+
+            // Clear existing timeout
+            if (errorNotificationTimeout) {
+                clearTimeout(errorNotificationTimeout);
+            }
+
+            // Auto-hide after duration
+            errorNotificationTimeout = setTimeout(() => {
+                notification.classList.remove('show');
+            }, duration);
+        }
+
+        // Debug logging
+        function debugLog(message, type = 'info') {
+            const console_elem = document.getElementById('debugConsole');
+            const entry = document.createElement('div');
+            entry.className = `log-entry log-${type}`;
+            entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+            console_elem.appendChild(entry);
+            console_elem.scrollTop = console_elem.scrollHeight;
+
+            // Keep only last 50 entries
+            while (console_elem.children.length > 50) {
+                console_elem.removeChild(console_elem.firstChild);
+            }
+        }
+
+        // Initialize map
+        function initMap() {
+            map = L.map('map').setView([48.8566, 2.3522], 13);
+
+            // Using CartoDB Positron for a cleaner look
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                attribution: '© OpenStreetMap, © CARTO',
+                maxZoom: 19
+            }).addTo(map);
+        }
+
+        // Calculate distance between two coordinates in meters
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; // Earth radius in meters
+            const φ1 = lat1 * Math.PI/180;
+            const φ2 = lat2 * Math.PI/180;
+            const Δφ = (lat2-lat1) * Math.PI/180;
+            const Δλ = (lon2-lon1) * Math.PI/180;
+
+            const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                    Math.cos(φ1) * Math.cos(φ2) *
+                    Math.sin(Δλ/2) * Math.sin(Δλ/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+            return R * c;
+        }
+
+        // Get vehicle type display name
+        function getVehicleTypeName(typeId, operator) {
+            const types = vehicleTypes[operator] || {};
+            const vehicleType = types[typeId];
+
+            if (vehicleType) {
+                return vehicleType.name || typeId;
+            }
+
+            // Fallback to common names
+            if (typeId && typeId.includes('scooter')) return 'Scooter électrique';
+            if (typeId && typeId.includes('bike')) return 'Vélo électrique';
+            if (typeId && typeId.includes('moped')) return 'Cyclomoteur';
+
+            return 'Véhicule';
+        }
+
+        // Get vehicle icon
+        function getVehicleIcon(typeId) {
+            if (!typeId) return '🛴';
+
+            const type = typeId.toLowerCase();
+            if (type.includes('moped') || type.includes('scooter_seated')) return '🛵';
+            if (type.includes('bike') || type.includes('bicycle')) return '🚲';
+            if (type.includes('scooter')) return '🛴';
+
+            return '🛴';
+        }
+
+        // Create custom icon for each operator
+        function createIcon(operator, vehicleTypeId, vehicle) {
+            const color = OPERATORS[operator].color;
+            const logo = OPERATORS[operator].logo;
+
+            // Handle station-based systems
+            if (vehicle && vehicle.isStation) {
+                const bikesAvailable = vehicle.bikes_available;
+                const hasElectric = vehicle.electric_bikes > 0;
+
+                // Add electric indicator
+                const electricBadge = hasElectric ? `
+                    <div style="
+                        position: absolute;
+                        top: -3px;
+                        left: -3px;
+                        background: #ffd700;
+                        width: 16px;
+                        height: 16px;
+                        border-radius: 50%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 10px;
+                        border: 2px solid white;
+                        box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+                    ">⚡</div>
+                ` : '';
+
+                return L.divIcon({
+                    className: 'custom-marker',
+                    html: `
+                        <div style="position: relative; width: 45px; height: 45px;">
+                            <div style="
+                                background: ${color};
+                                width: 45px;
+                                height: 45px;
+                                border-radius: 50%;
+                                display: flex;
+                                align-items: center;
+                                justify-content: center;
+                                font-size: 22px;
+                                border: 3px solid white;
+                                box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+                            ">🚲</div>
+                            ${electricBadge}
+                            <div style="
+                                position: absolute;
+                                bottom: -5px;
+                                right: -5px;
+                                background: white;
+                                color: ${color};
+                                font-weight: bold;
+                                font-size: 11px;
+                                padding: 3px 6px;
+                                border-radius: 10px;
+                                border: 2px solid ${color};
+                                box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+                                font-family: sans-serif;
+                                min-width: 20px;
+                                text-align: center;
+                            ">${bikesAvailable}</div>
+                        </div>
+                    `,
+                    iconSize: [45, 45],
+                    iconAnchor: [22, 22],
+                    popupAnchor: [0, -22]
+                });
+            }
+
+            const icon = getVehicleIcon(vehicleTypeId);
+
+            return L.divIcon({
+                className: 'custom-marker',
+                html: `
+                    <div style="position: relative; width: 40px; height: 40px;">
+                        <div style="
+                            background: ${color};
+                            width: 40px;
+                            height: 40px;
+                            border-radius: 50%;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            font-size: 20px;
+                            border: 3px solid white;
+                            box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+                        ">${icon}</div>
+                        <div style="
+                            position: absolute;
+                            bottom: -2px;
+                            right: -2px;
+                            background: white;
+                            color: ${color};
+                            font-weight: bold;
+                            font-size: 9px;
+                            padding: 2px 4px;
+                            border-radius: 8px;
+                            border: 2px solid ${color};
+                            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+                            font-family: sans-serif;
+                        ">${logo}</div>
+                    </div>
+                `,
+                iconSize: [40, 40],
+                iconAnchor: [20, 20],
+                popupAnchor: [0, -20]
+            });
+        }
+
+        // Create popup content
+        function createPopupContent(vehicle, operatorKey) {
+            const operator = OPERATORS[operatorKey];
+
+            // Handle station-based systems differently
+            if (vehicle.isStation) {
+                return createStationPopupContent(vehicle, operator);
+            }
+
+            const vehicleTypeName = getVehicleTypeName(vehicle.type, operatorKey);
+            const icon = getVehicleIcon(vehicle.type);
+
+            let distance = '';
+            if (userPosition) {
+                const distanceMeters = calculateDistance(
+                    userPosition.lat, userPosition.lng,
+                    vehicle.lat, vehicle.lon
+                );
+                const distanceKm = (distanceMeters / 1000).toFixed(2);
+                const distanceDisplay = distanceMeters < 1000
+                    ? `${Math.round(distanceMeters)}m`
+                    : `${distanceKm}km`;
+                distance = `
+                    <div class="info-row">
+                        <span class="info-icon">📍</span>
+                        <span class="info-label">Distance</span>
+                        <span class="info-value">${distanceDisplay}</span>
+                    </div>
+                `;
+            }
+
+            let batteryInfo = '';
+            if (vehicle.battery !== undefined && vehicle.battery !== null) {
+                const batteryValue = vehicle.battery;
+                let batteryDisplay = '';
+                let batteryPercent = 0;
+
+                // Handle different battery formats (meters or percentage)
+                if (batteryValue > 100) {
+                    // Assume it's in meters
+                    const km = (batteryValue / 1000).toFixed(1);
+                    batteryDisplay = `${km} km`;
+                    batteryPercent = Math.min(100, (batteryValue / 300) * 100); // Assume 30km is 100%
+                } else {
+                    // Assume it's percentage
+                    batteryDisplay = `${Math.round(batteryValue)}%`;
+                    batteryPercent = batteryValue;
+                }
+
+                batteryInfo = `
+                    <div class="info-row">
+                        <span class="info-icon">🔋</span>
+                        <span class="info-label">Autonomie</span>
+                        <div class="battery-bar">
+                            <div class="battery-fill" style="width: ${batteryPercent}%"></div>
+                        </div>
+                    </div>
+                    <div class="info-row" style="padding-left: 32px;">
+                        <span class="info-value">${batteryDisplay}</span>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="custom-popup">
+                    <div class="popup-header">
+                        <div class="popup-logo" style="background: ${operator.color};">
+                            ${icon}
+                        </div>
+                        <div class="popup-title">
+                            <div class="popup-brand">${operator.name}</div>
+                            <div class="popup-vehicle-type">${vehicleTypeName}</div>
+                        </div>
+                    </div>
+                    <div class="popup-info">
+                        ${distance}
+                        ${batteryInfo}
+                        <div class="info-row">
+                            <span class="info-icon">🆔</span>
+                            <span class="info-label">ID</span>
+                            <span class="info-value" style="font-size: 10px;">${vehicle.id.substring(0, 8)}...</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Create popup for station (Vélib')
+        function createStationPopupContent(station, operator) {
+            let distance = '';
+            if (userPosition) {
+                const distanceMeters = calculateDistance(
+                    userPosition.lat, userPosition.lng,
+                    station.lat, station.lon
+                );
+                const distanceDisplay = distanceMeters < 1000
+                    ? `${Math.round(distanceMeters)}m`
+                    : `${(distanceMeters / 1000).toFixed(2)}km`;
+                distance = `
+                    <div class="info-row">
+                        <span class="info-icon">📍</span>
+                        <span class="info-label">Distance</span>
+                        <span class="info-value">${distanceDisplay}</span>
+                    </div>
+                `;
+            }
+
+            const occupancyPercent = Math.round((station.bikes_available / station.capacity) * 100);
+
+            // Build bike types breakdown
+            let bikeTypesInfo = '';
+            if (station.mechanical_bikes > 0 || station.electric_bikes > 0) {
+                bikeTypesInfo = `
+                    <div class="info-row" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e0e0e0;">
+                        <span class="info-icon">🔧</span>
+                        <span class="info-label">Mécaniques</span>
+                        <span class="info-value">${station.mechanical_bikes}</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-icon">⚡</span>
+                        <span class="info-label">Électriques</span>
+                        <span class="info-value">${station.electric_bikes}</span>
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="custom-popup">
+                    <div class="popup-header">
+                        <div class="popup-logo" style="background: ${operator.color};">
+                            🚲
+                        </div>
+                        <div class="popup-title">
+                            <div class="popup-brand">${operator.name}</div>
+                            <div class="popup-vehicle-type">${station.name}</div>
+                        </div>
+                    </div>
+                    <div class="popup-info">
+                        ${distance}
+                        <div class="info-row">
+                            <span class="info-icon">🚲</span>
+                            <span class="info-label">Vélos dispos</span>
+                            <span class="info-value">${station.bikes_available}</span>
+                        </div>
+                        ${bikeTypesInfo}
+                        <div class="info-row" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid #e0e0e0;">
+                            <span class="info-icon">🅿️</span>
+                            <span class="info-label">Places dispos</span>
+                            <span class="info-value">${station.docks_available}</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="info-icon">📊</span>
+                            <span class="info-label">Capacité</span>
+                            <span class="info-value">${station.capacity} (${occupancyPercent}%)</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Retry helper with exponential backoff
+        async function fetchWithRetry(url, retries = 2, delay = 1000) {
+            for (let i = 0; i <= retries; i++) {
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                    }
+                    return await response.json();
+                } catch (error) {
+                    if (i === retries) {
+                        throw error;
+                    }
+                    // Wait before retrying with exponential backoff
+                    await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
+                }
+            }
+        }
+
+        // Fetch GBFS data for an operator
+        async function fetchOperatorData(operatorKey) {
+            try {
+                const operator = OPERATORS[operatorKey];
+                debugLog(`${operatorKey}: Fetching GBFS...`, 'info');
+
+                // Use CORS proxy if needed
+                const url = operator.needsProxy
+                    ? CORS_PROXY + encodeURIComponent(operator.gbfsUrl)
+                    : operator.gbfsUrl;
+
+                const data = await fetchWithRetry(url);
+
+                // Get feeds - handle different GBFS structures
+                let feeds = [];
+                if (data.data) {
+                    if (Array.isArray(data.data)) {
+                        feeds = data.data;
+                    } else if (data.data.fr?.feeds) {
+                        feeds = data.data.fr.feeds;
+                    } else if (data.data.en?.feeds) {
+                        feeds = data.data.en.feeds;
+                    } else if (data.data.feeds) {
+                        feeds = data.data.feeds;
+                    }
+                }
+
+                debugLog(`${operatorKey}: Found ${feeds.length} feeds`, 'info');
+
+                // Handle station-based systems (like Vélib')
+                if (operator.type === 'station-based') {
+                    return await fetchStationData(operatorKey, feeds, operator);
+                }
+
+                // Get vehicle_types URL and fetch it
+                let vehicleTypesUrl = feeds.find(f => f.name === 'vehicle_types')?.url;
+                if (vehicleTypesUrl) {
+                    try {
+                        // Use proxy if needed
+                        if (operator.needsProxy) {
+                            vehicleTypesUrl = CORS_PROXY + encodeURIComponent(vehicleTypesUrl);
+                        }
+                        const typesData = await fetchWithRetry(vehicleTypesUrl);
+                        const types = {};
+                        (typesData.data.vehicle_types || []).forEach(type => {
+                            types[type.vehicle_type_id] = type;
+                        });
+                        vehicleTypes[operatorKey] = types;
+                    } catch (e) {
+                        debugLog(`${operatorKey}: Error fetching vehicle types`, 'error');
+                    }
+                }
+
+                // Get free_bike_status URL (or vehicle_status for GBFS 3.0)
+                let freeBikeUrl = feeds.find(f => f.name === 'free_bike_status')?.url ||
+                                 feeds.find(f => f.name === 'vehicle_status')?.url;
+
+                if (!freeBikeUrl) {
+                    const feedNames = feeds.map(f => f.name).join(', ');
+                    debugLog(`${operatorKey}: No vehicle feed found. Feeds: ${feedNames}`, 'error');
+                    throw new Error('No vehicle feed found');
+                }
+
+                // Use proxy if needed
+                if (operator.needsProxy) {
+                    freeBikeUrl = CORS_PROXY + encodeURIComponent(freeBikeUrl);
+                }
+
+                const bikesData = await fetchWithRetry(freeBikeUrl);
+
+                const vehicles = bikesData.data.bikes || bikesData.data.vehicles || [];
+                debugLog(`${operatorKey}: Found ${vehicles.length} vehicles`, 'info');
+
+                const processedVehicles = vehicles.map(vehicle => ({
+                    id: vehicle.bike_id || vehicle.vehicle_id,
+                    lat: vehicle.lat,
+                    lon: vehicle.lon,
+                    type: vehicle.vehicle_type_id || vehicle.vehicle_type || 'scooter',
+                    battery: vehicle.current_range_meters || vehicle.battery_level || vehicle.battery,
+                    isReserved: vehicle.is_reserved || false,
+                    isDisabled: vehicle.is_disabled || false,
+                    operator: operatorKey,
+                    rawData: vehicle
+                })).filter(v => !v.isReserved && !v.isDisabled);
+
+                debugLog(`${operatorKey}: ${processedVehicles.length} available`, 'success');
+
+                // Mark as successful if it was previously failed
+                if (failedOperators.has(operatorKey)) {
+                    failedOperators.delete(operatorKey);
+                }
+
+                return processedVehicles;
+            } catch (error) {
+                debugLog(`${operatorKey}: ERROR - ${error.message}`, 'error');
+                console.error(`[${operatorKey}] Full error:`, error);
+
+                // Track failed operator
+                failedOperators.add(operatorKey);
+
+                // Show user notification if multiple operators fail
+                if (failedOperators.size >= 2) {
+                    const operatorNames = Array.from(failedOperators)
+                        .map(key => OPERATORS[key].name)
+                        .join(', ');
+                    showErrorNotification(`⚠️ Données temporairement indisponibles: ${operatorNames}`);
+                } else if (failedOperators.size === 1) {
+                    showErrorNotification(`⚠️ ${OPERATORS[operatorKey].name} temporairement indisponible`);
+                }
+
+                return [];
+            }
+        }
+
+        // Fetch station-based system data (Vélib')
+        async function fetchStationData(operatorKey, feeds, operator) {
+            try {
+                debugLog(`${operatorKey}: Parsing station feeds...`, 'info');
+
+                // Get station_information URL
+                let stationInfoUrl = feeds.find(f => f.name === 'station_information')?.url;
+                let stationStatusUrl = feeds.find(f => f.name === 'station_status')?.url;
+
+                debugLog(`${operatorKey}: Info URL: ${stationInfoUrl ? 'found' : 'missing'}`, 'info');
+                debugLog(`${operatorKey}: Status URL: ${stationStatusUrl ? 'found' : 'missing'}`, 'info');
+
+                if (!stationInfoUrl || !stationStatusUrl) {
+                    const feedNames = feeds.map(f => f.name).join(', ');
+                    debugLog(`${operatorKey}: Missing station feeds. Available: ${feedNames}`, 'error');
+                    return [];
+                }
+
+                // Use proxy if needed
+                if (operator.needsProxy) {
+                    stationInfoUrl = CORS_PROXY + encodeURIComponent(stationInfoUrl);
+                    stationStatusUrl = CORS_PROXY + encodeURIComponent(stationStatusUrl);
+                }
+
+                // Fetch station information
+                debugLog(`${operatorKey}: Fetching station info...`, 'info');
+                const infoData = await fetchWithRetry(stationInfoUrl);
+                const stations = {};
+
+                const stationList = infoData.data.stations || [];
+                debugLog(`${operatorKey}: Found ${stationList.length} stations`, 'info');
+
+                stationList.forEach(station => {
+                    stations[station.station_id] = {
+                        id: station.station_id,
+                        name: station.name,
+                        lat: station.lat,
+                        lon: station.lon,
+                        capacity: station.capacity
+                    };
+                });
+
+                // Fetch station status
+                debugLog(`${operatorKey}: Fetching station status...`, 'info');
+                const statusData = await fetchWithRetry(stationStatusUrl);
+
+                const statusList = statusData.data.stations || [];
+                debugLog(`${operatorKey}: Found ${statusList.length} status entries`, 'info');
+
+                const stationsWithBikes = [];
+                statusList.forEach(status => {
+                    const station = stations[status.station_id];
+                    if (station && status.num_bikes_available > 0) {
+                        // Parse bike types (mechanical vs electric)
+                        let mechanical = 0;
+                        let electric = 0;
+
+                        if (status.num_bikes_available_types) {
+                            status.num_bikes_available_types.forEach(typeInfo => {
+                                if (typeInfo.mechanical !== undefined) {
+                                    mechanical = typeInfo.mechanical;
+                                }
+                                if (typeInfo.ebike !== undefined) {
+                                    electric = typeInfo.ebike;
+                                }
+                            });
+                        }
+
+                        stationsWithBikes.push({
+                            id: station.id,
+                            name: station.name,
+                            lat: station.lat,
+                            lon: station.lon,
+                            type: 'bike',
+                            bikes_available: status.num_bikes_available,
+                            mechanical_bikes: mechanical,
+                            electric_bikes: electric,
+                            docks_available: status.num_docks_available,
+                            capacity: station.capacity,
+                            is_renting: status.is_renting === 1,
+                            is_returning: status.is_returning === 1,
+                            operator: operatorKey,
+                            isStation: true,
+                            rawStatus: status
+                        });
+                    }
+                });
+
+                debugLog(`${operatorKey}: ${stationsWithBikes.length} stations with bikes`, 'success');
+
+                if (stationsWithBikes.length === 0 && statusList.length > 0) {
+                    debugLog(`${operatorKey}: WARNING - No bikes available in any station`, 'error');
+                    console.log('Sample status:', statusList[0]);
+                } else if (stationsWithBikes.length > 0) {
+                    console.log('Sample station data:', stationsWithBikes[0]);
+                }
+
+                return stationsWithBikes;
+            } catch (error) {
+                debugLog(`${operatorKey}: Station error - ${error.message}`, 'error');
+                console.error(`[${operatorKey}] Full station error:`, error);
+                return [];
+            }
+        }
+
+        // Fetch all operators data
+        async function fetchAllData() {
+            const promises = Object.keys(OPERATORS).map(key => fetchOperatorData(key));
+            const results = await Promise.all(promises);
+
+            vehicleData = {};
+            Object.keys(OPERATORS).forEach((key, index) => {
+                vehicleData[key] = results[index];
+            });
+
+            updateMap();
+            updateStats();
+        }
+
+        // Update map with current filters
+        function updateMap() {
+            // Remove old cluster groups
+            Object.values(clusterGroups).forEach(group => {
+                map.removeLayer(group);
+            });
+            clusterGroups = {};
+
+            // Keep user marker
+            const userMarker = markers.user;
+            markers = {};
+            if (userMarker) markers.user = userMarker;
+
+            // Create cluster groups for each enabled operator
+            Object.keys(OPERATORS).forEach(operatorKey => {
+                if (!OPERATORS[operatorKey].enabled) return;
+
+                const vehicles = vehicleData[operatorKey] || [];
+                if (vehicles.length === 0) return;
+
+                // Create a marker cluster group for this operator
+                const clusterGroup = L.markerClusterGroup({
+                    maxClusterRadius: 50,
+                    spiderfyOnMaxZoom: true,
+                    showCoverageOnHover: false,
+                    zoomToBoundsOnClick: true,
+                    iconCreateFunction: function(cluster) {
+                        const count = cluster.getChildCount();
+                        let size = 'small';
+                        if (count > 100) size = 'large';
+                        else if (count > 20) size = 'medium';
+
+                        return L.divIcon({
+                            html: `<div><span>${count}</span></div>`,
+                            className: `marker-cluster marker-cluster-${size}`,
+                            iconSize: L.point(50, 50)
+                        });
+                    }
+                });
+
+                // Add vehicles to cluster
+                vehicles.forEach(vehicle => {
+                    const markerId = `${operatorKey}_${vehicle.id}`;
+                    const icon = createIcon(operatorKey, vehicle.type, vehicle);
+                    const popupContent = createPopupContent(vehicle, operatorKey);
+
+                    const marker = L.marker([vehicle.lat, vehicle.lon], { icon })
+                        .bindPopup(popupContent);
+
+                    clusterGroup.addLayer(marker);
+                    markers[markerId] = marker;
+                });
+
+                // Add cluster group to map (only if heatmap is not active)
+                if (!heatmapActive) {
+                    map.addLayer(clusterGroup);
+                }
+                clusterGroups[operatorKey] = clusterGroup;
+            });
+
+            debugLog(`Map updated: ${Object.keys(markers).length - (userMarker ? 1 : 0)} markers in clusters`, 'success');
+
+            // Update heatmap if active
+            if (heatmapActive) {
+                updateHeatmap();
+            }
+        }
+
+        // Update heatmap with current data
+        function updateHeatmap() {
+            if (heatLayer) {
+                map.removeLayer(heatLayer);
+            }
+
+            const heatData = generateHeatmapData();
+            if (heatData.length > 0) {
+                heatLayer = L.heatLayer(heatData, {
+                    radius: 25,
+                    blur: 35,
+                    maxZoom: 17,
+                    max: 5.0,
+                    gradient: {
+                        0.0: '#3288bd',
+                        0.2: '#66c2a5',
+                        0.4: '#abdda4',
+                        0.6: '#e6f598',
+                        0.8: '#fee08b',
+                        1.0: '#d53e4f'
+                    }
+                }).addTo(map);
+            }
+        }
+
+        // Update stats and filters
+        function updateStats() {
+            let totalVehicles = 0;
+            let totalStations = 0;
+
+            // Calculate totals
+            Object.keys(OPERATORS).forEach(key => {
+                const operator = OPERATORS[key];
+                const items = vehicleData[key] || [];
+
+                if (operator.type === 'station-based') {
+                    totalStations += items.length;
+                    // Count total bikes in all stations
+                    items.forEach(station => {
+                        totalVehicles += station.bikes_available || 0;
+                    });
+                } else {
+                    totalVehicles += items.length;
+                }
+            });
+
+            // Update stats
+            const statsHtml = totalStations > 0
+                ? `<strong>${totalVehicles}</strong> véhicules · <strong>${totalStations}</strong> stations`
+                : `<strong>${totalVehicles}</strong> véhicules disponibles`;
+
+            document.getElementById('stats').innerHTML = statsHtml;
+
+            // Update filters
+            const filtersHtml = Object.keys(OPERATORS).map(key => {
+                const operator = OPERATORS[key];
+                const items = vehicleData[key] || [];
+
+                let displayCount = '';
+                if (operator.type === 'station-based') {
+                    // For stations, show both station count and bike count
+                    const totalBikes = items.reduce((sum, station) => sum + (station.bikes_available || 0), 0);
+                    displayCount = `${items.length} (${totalBikes}🚲)`;
+                } else {
+                    displayCount = `${items.length}`;
+                }
+
+                return `
+                    <label class="operator-toggle">
+                        <input type="checkbox"
+                               id="toggle_${key}"
+                               ${operator.enabled ? 'checked' : ''}
+                               onchange="toggleOperator('${key}')">
+                        <div class="operator-color" style="background: ${operator.color}"></div>
+                        <span class="operator-label">${operator.name}</span>
+                        <span class="operator-count">${displayCount}</span>
+                    </label>
+                `;
+            }).join('');
+
+            document.getElementById('operatorFilters').innerHTML = filtersHtml;
+        }
+
+        // Toggle operator visibility
+        function toggleOperator(operatorKey) {
+            OPERATORS[operatorKey].enabled = !OPERATORS[operatorKey].enabled;
+            updateMap();
+        }
+
+        // Geolocation
+        function locateUser() {
+            if (!navigator.geolocation) {
+                showErrorNotification('❌ Géolocalisation non disponible sur votre navigateur');
+                return;
+            }
+
+            const locateBtn = document.getElementById('locateBtn');
+            locateBtn.style.opacity = '0.5';
+            locateBtn.disabled = true;
+
+            navigator.geolocation.getCurrentPosition(
+                position => {
+                    const { latitude, longitude } = position.coords;
+                    userPosition = { lat: latitude, lng: longitude };
+                    map.setView([latitude, longitude], 15);
+
+                    // Remove old user marker if exists
+                    if (markers.user) {
+                        map.removeLayer(markers.user);
+                    }
+
+                    // Add user marker
+                    markers.user = L.marker([latitude, longitude], {
+                        icon: L.divIcon({
+                            className: 'user-marker',
+                            html: '<div style="background: #4285f4; width: 20px; height: 20px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>',
+                            iconSize: [20, 20],
+                            iconAnchor: [10, 10]
+                        })
+                    }).addTo(map).bindPopup('Vous êtes ici').openPopup();
+
+                    // Update map to show distances
+                    updateMap();
+
+                    locateBtn.style.opacity = '1';
+                    locateBtn.disabled = false;
+                },
+                error => {
+                    locateBtn.style.opacity = '1';
+                    locateBtn.disabled = false;
+
+                    let errorMessage = '❌ Impossible de vous localiser';
+                    if (error.code === error.PERMISSION_DENIED) {
+                        errorMessage = '❌ Géolocalisation refusée. Autorisez l\'accès dans les paramètres.';
+                    } else if (error.code === error.POSITION_UNAVAILABLE) {
+                        errorMessage = '❌ Position indisponible. Vérifiez vos paramètres GPS.';
+                    } else if (error.code === error.TIMEOUT) {
+                        errorMessage = '❌ Délai de géolocalisation dépassé. Réessayez.';
+                    }
+                    showErrorNotification(errorMessage, 7000);
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 0
+                }
+            );
+        }
+
+        // Heatmap functions
+        function generateHeatmapData() {
+            const heatData = [];
+
+            Object.keys(OPERATORS).forEach(operatorKey => {
+                if (!OPERATORS[operatorKey].enabled) return;
+
+                const items = vehicleData[operatorKey] || [];
+                const operator = OPERATORS[operatorKey];
+
+                if (operator.type === 'station-based') {
+                    // For stations, weight by number of bikes
+                    items.forEach(station => {
+                        const weight = station.bikes_available / 10; // Normalize weight
+                        heatData.push([station.lat, station.lon, weight]);
+                    });
+                } else {
+                    // For free-floating, each vehicle = 1 point
+                    items.forEach(vehicle => {
+                        heatData.push([vehicle.lat, vehicle.lon, 1]);
+                    });
+                }
+            });
+
+            return heatData;
+        }
+
+        function toggleHeatmap() {
+            const btn = document.getElementById('heatmapBtn');
+
+            if (heatmapActive) {
+                // Disable heatmap
+                if (heatLayer) {
+                    map.removeLayer(heatLayer);
+                    heatLayer = null;
+                }
+                heatmapActive = false;
+                btn.classList.remove('active');
+                debugLog('Heatmap désactivée', 'info');
+
+                // Show clusters
+                Object.values(clusterGroups).forEach(group => {
+                    map.addLayer(group);
+                });
+            } else {
+                // Enable heatmap
+                heatmapActive = true;
+                btn.classList.add('active');
+
+                // Hide all clusters
+                Object.values(clusterGroups).forEach(group => {
+                    map.removeLayer(group);
+                });
+
+                // Generate and show heatmap
+                updateHeatmap();
+
+                const heatData = generateHeatmapData();
+                debugLog(`Heatmap activée: ${heatData.length} points`, 'success');
+            }
+        }
+
+        // Initialize
+        async function init() {
+            initMap();
+            await fetchAllData();
+            document.getElementById('loading').style.display = 'none';
+
+            // Refresh data every 30 seconds
+            setInterval(fetchAllData, 30000);
+        }
+
+        // Event listeners
+        document.getElementById('locateBtn').addEventListener('click', locateUser);
+        document.getElementById('heatmapBtn').addEventListener('click', toggleHeatmap);
+
+        // Start the app
+        init();
+    </script>
+</body>
+</html>
